@@ -1,0 +1,46 @@
+{
+  "hosting": {
+    "public": "dist",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ],
+    "cleanUrls": true,
+    "trailingSlash": false
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "auth": {
+    "providers": {
+      "anonymous": false,
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "DJTV.LIVE",
+        "supportEmail": "casey@uberwebsitesolutions.com",
+        "authorizedRedirectUris": [
+          "http://localhost",
+          "https://dvsdjtv-f5e0d.web.app",
+          "https://dvsdjtv-f5e0d.firebaseapp.com",
+          "https://djtv.live",
+          "https://www.djtv.live"
+        ]
+      }
+    },
+    "authorizedDomains": [
+      "localhost",
+      "dvsdjtv-f5e0d.web.app",
+      "dvsdjtv-f5e0d.firebaseapp.com",
+      "djtv.live",
+      "www.djtv.live"
+    ]
+  }
+}

@@ -1,0 +1,387 @@
+rules_version = '2';
+// Prototype rules for the public DJTV.LIVE genre site. Review them before a wide launch.
+// Standard database (default) in nam5. Admin delete is limited to one verified email.
+//
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users_private
+// Document ID: request.auth.uid
+// Fields:
+//   - email: string (required, max 120, must equal request.auth.token.email, immutable)
+//   - displayName: string (required, 1-40)
+//   - createdAt: timestamp (required, recent on create, immutable)
+// Read: owner only. This document holds the email and must not be public.
+//
+// Collection: djs_public
+// Document ID: request.auth.uid
+// Fields:
+//   - stageName: string (required, 2-40)
+//   - username: string (required, empty or 2-24; letters, numbers, hyphens, underscores; no spaces or @; mutable)
+//   - slug: string (required, ^[a-z0-9-]{2,40}$, immutable)
+//   - bio: string (required, 0-600)
+//   - genres: list of genre ids (required, max 6)
+//   - socials: map (required keys instagram, soundcloud, x, mixcloud, twitch, youtube, website; each https or empty, max 200)
+//   - hometown: string (required, 0-40)
+//   - photoURL: string (required, https or empty, max 400)
+//   - createdAt: timestamp (required, recent on create, immutable)
+//   - updatedAt: timestamp (required, recent)
+// Read: public. No email is stored here. The site is a public schedule.
+//
+// Collection: shows
+// Document ID: auto
+// Fields:
+//   - djId: string (required, auth uid, immutable, max 128)
+//   - stageName: string (required, 2-40, must match djs_public.stageName)
+//   - genreId: string (required, one of the menu genres, and present on the DJ profile)
+//   - title: string (required, 2-120)
+//   - description: string (required, 0-500)
+//   - startsAt: timestamp (required)
+//   - endsAt: timestamp (required, after startsAt, show shorter than 24h)
+//   - platform: string (youtube, twitch, or mixcloud)
+//   - youtubeVideoId: string (required; id only when platform is youtube, else empty)
+//   - twitchChannel: string (required; channel only when platform is twitch, else empty)
+//   - mixcloudFeed: string (required; /user/slug/ only when platform is mixcloud, else empty)
+//   - status: string (scheduled, live, ended)
+//   - createdAt: timestamp (required, recent on create, immutable)
+//   - updatedAt: timestamp (required, recent)
+// Read: public. Visitors need the schedule without an account.
+//
+// Collection: shows/{showId}/messages
+// Document ID: auto
+// Fields:
+//   - authorUid: string (required, auth uid, max 128)
+//   - displayName: string (required, 1-40). The profile username when one is set, otherwise the first name on the auth token.
+//   - text: string (required, 1-400)
+//   - showId: string (required, must equal the path showId)
+//   - createdAt: timestamp (required, recent)
+// Read: public. Create: signed-in, and the parent show must exist.
+// Update: denied. Delete: denied, including for the admin. Chat stays append-only.
+//
+// Collection: newsletterSignups
+// Document ID: request.auth.uid
+// Fields:
+//   - uid: string (required, auth uid)
+//   - email: string (required, must equal the auth token email, max 120)
+//   - createdAt: timestamp (required, recent)
+// Read, update, delete: denied. Create: owner only.
+//
+// Genre ids: drum-and-bass, dubstep, house, techno, trap, bass-club.
+// Add a genre in src/genres.js and in isGenre() together.
+//
+// Real-time listeners, not one-shot queries:
+//   djs_public collection
+//   shows orderBy startsAt
+//   shows/{showId}/messages orderBy createdAt
+// Public read is what makes those listeners work for a viewer who is not signed in.
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'casey.dougall@gmail.com';
+    }
+
+    function isRecent(time) {
+      return time is timestamp
+        && time >= request.time - duration.value(5, 'm')
+        && time <= request.time + duration.value(1, 'm');
+    }
+
+    function isGenre(id) {
+      return id in ['drum-and-bass', 'dubstep', 'house', 'techno', 'trap', 'bass-club'];
+    }
+
+    function genresValid(genres) {
+      return genres is list
+        && genres.size() <= 6
+        && (genres.size() < 1 || isGenre(genres[0]))
+        && (genres.size() < 2 || isGenre(genres[1]))
+        && (genres.size() < 3 || isGenre(genres[2]))
+        && (genres.size() < 4 || isGenre(genres[3]))
+        && (genres.size() < 5 || isGenre(genres[4]))
+        && (genres.size() < 6 || isGenre(genres[5]));
+    }
+
+    function isUrlOrEmpty(value) {
+      return value is string
+        && value.size() <= 200
+        && (value.size() == 0 || value.matches('^https://.*'));
+    }
+
+    function isPhoto(value) {
+      return value is string
+        && value.size() <= 400
+        && (value.size() == 0 || value.matches('^https://.*'));
+    }
+
+    function isSlug(value) {
+      return value is string && value.matches('^[a-z0-9-]{2,40}$');
+    }
+
+    function socialsValid(s) {
+      return s is map
+        && s.keys().hasOnly(['instagram', 'soundcloud', 'x', 'mixcloud', 'twitch', 'youtube', 'website'])
+        && s.keys().hasAll(['instagram', 'soundcloud', 'x', 'mixcloud', 'twitch', 'youtube', 'website'])
+        && isUrlOrEmpty(s.instagram)
+        && isUrlOrEmpty(s.soundcloud)
+        && isUrlOrEmpty(s.x)
+        && isUrlOrEmpty(s.mixcloud)
+        && isUrlOrEmpty(s.twitch)
+        && isUrlOrEmpty(s.youtube)
+        && isUrlOrEmpty(s.website);
+    }
+
+    function isUsername(value) {
+      return value is string
+        && (
+          value.size() == 0
+          || (
+            value.size() >= 2
+            && value.size() <= 24
+            && value.matches('^[A-Za-z0-9][A-Za-z0-9_-]*$')
+            && !value.matches('.*@.*')
+          )
+        );
+    }
+
+    function isAccountFirstName(displayName) {
+      let full = request.auth.token.name;
+      return full is string
+        && displayName is string
+        && displayName.size() >= 1
+        && displayName.size() <= 40
+        && displayName.matches('^\\S+$')
+        && !displayName.matches('.*@.*')
+        && (
+          full == displayName
+          || (
+            full.size() > displayName.size()
+            && full[0:displayName.size()] == displayName
+            && full[displayName.size():displayName.size() + 1] == ' '
+          )
+        );
+    }
+
+    function usesProfileUsername(displayName) {
+      let path = /databases/$(database)/documents/djs_public/$(request.auth.uid);
+      return exists(path)
+        && get(path).data.username is string
+        && get(path).data.username.size() >= 2
+        && displayName == get(path).data.username;
+    }
+
+    function isValidPublicDj(data) {
+      return data.keys().hasOnly(['stageName', 'username', 'slug', 'bio', 'genres', 'socials', 'hometown', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.keys().hasAll(['stageName', 'username', 'slug', 'bio', 'genres', 'socials', 'hometown', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.stageName is string
+        && data.stageName.size() >= 2
+        && data.stageName.size() <= 40
+        && isUsername(data.username)
+        && isSlug(data.slug)
+        && data.bio is string
+        && data.bio.size() <= 600
+        && genresValid(data.genres)
+        && socialsValid(data.socials)
+        && data.hometown is string
+        && data.hometown.size() <= 40
+        && isPhoto(data.photoURL)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateUser(data) {
+      return data.keys().hasOnly(['email', 'displayName', 'createdAt'])
+        && data.keys().hasAll(['email', 'displayName', 'createdAt'])
+        && data.email is string
+        && data.email.size() <= 120
+        && data.email == request.auth.token.email
+        && data.email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$')
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function sourceValid(data) {
+      return data.youtubeVideoId is string
+        && data.twitchChannel is string
+        && data.mixcloudFeed is string
+        && data.youtubeVideoId.size() <= 32
+        && data.twitchChannel.size() <= 25
+        && data.mixcloudFeed.size() <= 202
+        && (
+          (data.platform == 'youtube'
+            && data.youtubeVideoId.matches('^[A-Za-z0-9_-]{6,32}$')
+            && data.twitchChannel.size() == 0
+            && data.mixcloudFeed.size() == 0)
+          || (data.platform == 'twitch'
+            && data.twitchChannel.matches('^[A-Za-z0-9_]{2,25}$')
+            && data.youtubeVideoId.size() == 0
+            && data.mixcloudFeed.size() == 0)
+          || (data.platform == 'mixcloud'
+            && data.mixcloudFeed.matches('^/[A-Za-z0-9_-]{1,80}/[A-Za-z0-9_-]{1,120}/$')
+            && data.youtubeVideoId.size() == 0
+            && data.twitchChannel.size() == 0)
+        );
+    }
+
+    function isValidShow(data) {
+      return data.keys().hasOnly([
+          'djId', 'stageName', 'genreId', 'title', 'description', 'startsAt', 'endsAt',
+          'platform', 'youtubeVideoId', 'twitchChannel', 'mixcloudFeed', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll([
+          'djId', 'stageName', 'genreId', 'title', 'description', 'startsAt', 'endsAt',
+          'platform', 'youtubeVideoId', 'twitchChannel', 'mixcloudFeed', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.djId is string
+        && data.djId.size() >= 1
+        && data.djId.size() <= 128
+        && data.stageName is string
+        && data.stageName.size() >= 2
+        && data.stageName.size() <= 40
+        && isGenre(data.genreId)
+        && data.title is string
+        && data.title.size() >= 2
+        && data.title.size() <= 120
+        && data.description is string
+        && data.description.size() <= 500
+        && data.startsAt is timestamp
+        && data.endsAt is timestamp
+        && data.endsAt > data.startsAt
+        && data.endsAt < data.startsAt + duration.value(24, 'h')
+        && data.platform in ['youtube', 'twitch', 'mixcloud']
+        && sourceValid(data)
+        && data.status in ['scheduled', 'live', 'ended']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function scheduleWindow(data) {
+      return data.startsAt > request.time - duration.value(12, 'h')
+        && data.startsAt < request.time + duration.value(180, 'd');
+    }
+
+    function validStatusTransition() {
+      let previous = resource.data.status;
+      let next = request.resource.data.status;
+      return (previous == 'scheduled' && (next == 'scheduled' || next == 'live' || next == 'ended'))
+        || (previous == 'live' && (next == 'live' || next == 'ended' || next == 'scheduled'))
+        || (previous == 'ended' && (next == 'ended' || next == 'scheduled'));
+    }
+
+    function ownsShowIdentity(data) {
+      let path = /databases/$(database)/documents/djs_public/$(request.auth.uid);
+      return exists(path)
+        && get(path).data.stageName == data.stageName
+        && data.genreId in get(path).data.genres;
+    }
+
+    function isValidMessage(data, showId) {
+      return data.keys().hasOnly(['authorUid', 'displayName', 'text', 'createdAt', 'showId'])
+        && data.keys().hasAll(['authorUid', 'displayName', 'text', 'createdAt', 'showId'])
+        && data.authorUid == request.auth.uid
+        && data.authorUid is string
+        && data.authorUid.size() <= 128
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 40
+        && (usesProfileUsername(data.displayName) || isAccountFirstName(data.displayName))
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 400
+        && data.showId == showId
+        && data.showId is string
+        && data.showId.size() <= 128
+        && isRecent(data.createdAt);
+    }
+
+    match /users_private/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && isValidPrivateUser(request.resource.data)
+        && isRecent(request.resource.data.createdAt);
+      allow update: if isOwner(userId)
+        && isValidPrivateUser(request.resource.data)
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+    }
+
+    match /djs_public/{djId} {
+      allow read: if true;
+      allow create: if isOwner(djId)
+        && isValidPublicDj(request.resource.data)
+        && isRecent(request.resource.data.createdAt)
+        && isRecent(request.resource.data.updatedAt);
+      allow update: if isOwner(djId)
+        && isValidPublicDj(request.resource.data)
+        && request.resource.data.slug == resource.data.slug
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isRecent(request.resource.data.updatedAt);
+      allow delete: if false;
+    }
+
+    match /shows/{showId} {
+      allow read: if true;
+      allow create: if isAuthenticated()
+        && request.resource.data.djId == request.auth.uid
+        && isValidShow(request.resource.data)
+        && request.resource.data.status in ['scheduled', 'live']
+        && isRecent(request.resource.data.createdAt)
+        && isRecent(request.resource.data.updatedAt)
+        && scheduleWindow(request.resource.data)
+        && ownsShowIdentity(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.djId == request.auth.uid
+        && request.resource.data.djId == resource.data.djId
+        && isValidShow(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isRecent(request.resource.data.updatedAt)
+        && validStatusTransition()
+        && (request.resource.data.startsAt == resource.data.startsAt || scheduleWindow(request.resource.data))
+        && ownsShowIdentity(request.resource.data);
+      allow delete: if isAdmin()
+        || (isAuthenticated() && resource.data.djId == request.auth.uid);
+
+      match /messages/{messageId} {
+        allow read: if true;
+        allow create: if isAuthenticated()
+          && exists(/databases/$(database)/documents/shows/$(showId))
+          && isValidMessage(request.resource.data, showId);
+        allow update, delete: if false;
+      }
+    }
+
+    match /newsletterSignups/{userId} {
+      allow read: if false;
+      allow create: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && request.resource.data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 120
+        && request.resource.data.email == request.auth.token.email
+        && isRecent(request.resource.data.createdAt);
+      allow update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

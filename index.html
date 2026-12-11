@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DJTV.LIVE</title>
+  <meta name="description" content="DJTV.LIVE live DJ channels for Drum & Bass, Dubstep, House, Techno, Trap, and Bass / Club.">
+  <link rel="icon" href="/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Roboto+Condensed:wght@700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/styles.css">
+</head>
+<body>
+  <div class="sheet">
+    <header class="mast">
+      <a class="brand" href="#/g/drum-and-bass">
+        <span class="wordmark" aria-label="DJTV.LIVE"><span class="wordmark-name">DJTV</span><span class="wordmark-tld">.LIVE</span></span>
+        <span class="tagline">STREAMING DIGITAL DJS 24/7</span>
+      </a>
+      <div class="ticker-block">
+        <p class="ticker-label">VIDEOS BEING WATCHED NOW</p>
+        <div id="ticker" class="ticker"></div>
+      </div>
+      <div class="mast-tools">
+        <div class="mast-line">
+          <nav id="account-links" class="account-links" aria-label="Account">
+            <a class="account-link" href="#/auth">DJ SIGN IN</a>
+          </nav>
+          <time id="today"></time>
+        </div>
+        <form id="search-form" class="search" role="search">
+          <label class="sr-only" for="search">Search DJTV.LIVE</label>
+          <input id="search" type="search" placeholder="Search DJTV.LIVE" autocomplete="off">
+          <button type="submit">FIND</button>
+        </form>
+      </div>
+    </header>
+    <nav id="genres" class="genres" aria-label="Genres"></nav>
+    <p id="cloud-note" class="cloud-note" hidden></p>
+    <div id="broadcast">
+      <section class="feature-row">
+        <article id="hero" class="hero"></article>
+        <aside class="ads" aria-label="Sample ads">
+          <div class="ad ad-tall"><span>SAMPLE AD</span><span>300 X 250 PX</span></div>
+          <div class="ad ad-short"><span>SAMPLE AD</span><span>300 X 100 PX</span></div>
+        </aside>
+      </section>
+      <section class="stage-row">
+        <section class="player-panel" aria-label="Streaming player">
+          <header class="player-bar">
+            <h2>STREAMING PLAYER</h2>
+            <nav class="player-links" aria-label="Player">
+              <button type="button" id="jump-live">Live</button>
+              <span aria-hidden="true">::</span>
+              <button type="button" id="jump-schedule">Schedule</button>
+              <span aria-hidden="true">::</span>
+              <button type="button" id="jump-djs">DJs</button>
+              <span aria-hidden="true">::</span>
+              <a href="#/g/all">All</a>
+            </nav>
+          </header>
+          <div id="player" class="player-frame"></div>
+          <footer id="player-status" class="player-status"></footer>
+        </section>
+        <aside class="rail">
+          <form id="news-form" class="news">
+            <p class="news-label">SIGN UP FOR<br>OUR E-NEWS</p>
+            <label class="sr-only" for="news-email">Email address</label>
+            <input id="news-email" type="email" placeholder="Email Address Here" autocomplete="email">
+            <button type="submit">JOIN NOW</button>
+            <p id="news-note" class="news-note" role="status"></p>
+          </form>
+          <div class="ad ad-mid"><span>SAMPLE AD</span><span>? X 100 PX</span></div>
+          <section class="chat-panel" aria-label="Chat">
+            <h2 id="chat-title" class="panel-bar">LIVE CHAT</h2>
+            <div id="chat"></div>
+          </section>
+        </aside>
+      </section>
+      <section id="lineup-panel" class="lineup-panel" aria-label="DJ schedule and lineup">
+        <h2 class="panel-bar">DJ SCHEDULE &amp; LINEUP <span class="bar-note">MOUNTAIN TIME</span></h2>
+        <div id="lineup" class="lineup"></div>
+      </section>
+    </div>
+    <section id="page" class="page-panel" hidden></section>
+  </div>
+  <footer class="site-footer">
+    <nav aria-label="Footer">
+      <a href="#/advertise">ADVERTISE</a>
+      <span aria-hidden="true">|</span>
+      <a href="#/about">ABOUT US</a>
+      <span aria-hidden="true">|</span>
+      <a href="#/contact">CONTACT</a>
+    </nav>
+    <a class="footer-logo" href="#/g/drum-and-bass" aria-label="DJTV.LIVE"><span class="wordmark"><span class="wordmark-name">DJTV</span><span class="wordmark-tld">.LIVE</span></span></a>
+  </footer>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
